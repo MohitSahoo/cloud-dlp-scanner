@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cloud DLP · Detection rules</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#182e29;font:16px/1.5 "DM Sans",system-ui,sans-serif}header{background:#173b33;color:white;padding:16px max(5vw,20px);display:flex;justify-content:space-between;align-items:center}header b{font-size:21px}header span{font:13px monospace;color:#d5efca}main{max-width:1200px;margin:auto;padding:40px 24px}h1{font:600 clamp(36px,5vw,58px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:8px 0}p{color:#51645b}h2{font:600 23px Georgia,serif;margin:0 0 16px}h3{font-size:16px;margin:0}.layout{display:grid;grid-template-columns:1.45fr 1fr;gap:24px;align-items:start}.panel{background:white;border:1px solid #cfd8ce;border-radius:12px;padding:22px;margin-bottom:16px}.bar,.rowtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.rule{border-top:1px solid #dae1d9;padding:17px 0 12px}.rule small{color:#416051}.rule code{display:block;overflow-wrap:anywhere;color:#40564d;font-size:13px;margin:7px 0}.rule button{font-size:13px;padding:4px 9px}button{cursor:pointer;background:#eef3eb;border:1px solid #bacab9;color:#203f31;border-radius:6px;padding:8px 14px;font:inherit}button.primary{background:#21513f;color:white;border-color:#21513f}label{display:block;font-weight:600;font-size:14px;margin:13px 0 5px}input,textarea{width:100%;font:inherit;border:1px solid #afbeb1;border-radius:6px;padding:9px;background:#fcfdfb}textarea{font:14px/1.5 monospace;resize:vertical}form button,#test{margin-top:12px}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:#234d39}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #559779}dialog{border:1px solid #b5c8b5;border-radius:10px;max-width:90vw}dialog::backdrop{background:#14271f70}@media(max-width:760px){.layout{display:block}main{padding:24px 14px}.panel{padding:16px}}
+</style>
+<header><b>Cloud DLP</b><span>Policy workspace</span></header>
+<main><h1>Detection rules</h1><p>Manage regex checks in this browser. Export the policy to use it in your scanner.</p>
+<div class="layout"><section class="panel"><div class="bar"><h2>Rule library</h2><button id="export">Export JSON</button></div><div id="rules"></div><output id="status" role="status"></output></section>
+<div><section class="panel"><h2>Add a check</h2><form id="editor"><label for="name">Rule name</label><input id="name" required maxlength="60" placeholder="Employee ID"><label for="pattern">Regex pattern</label><textarea id="pattern" required maxlength="256" rows="2" placeholder="EMP-[0-9]{6}" spellcheck="false"></textarea><small>Case-sensitive ASCII literals, character classes and quantifiers. Use &#92;b for a word boundary.</small><br><button class="primary">Add rule</button><output id="error" role="status"></output></form></section>
+<section class="panel"><h2>Test active checks</h2><label for="sample">Synthetic text</label><textarea id="sample" maxlength="4096" rows="3" placeholder="Enter a fictional record"></textarea><button id="test">Run checks</button><output id="result" role="status"></output></section></div></div></main>
+<dialog id="confirm"><h2 id="question"></h2><p>The next export will omit this check.</p><button id="cancel">Keep rule</button> <button id="remove" class="primary">Remove rule</button></dialog>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const seeds=[
+ ['card','Payment card',String.raw`\b[0-9](?:[ -]?[0-9]){12,18}\b`,'luhn'],
+ ['aadhaar','Aadhaar',String.raw`\b[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}\b`,'verhoeff'],
+ ['pan','PAN',String.raw`\b[A-Z]{3}[ABCFGHLJPT][A-Z][0-9]{4}[A-Z]\b`,'pan_entity'],
+ ['aws','AWS access key ID',String.raw`\bAKIA[A-Z0-9]{16}\b`,'format'],
+ ['github','GitHub classic token',String.raw`\bghp_[A-Za-z0-9]{36}\b`,'format']
+].map(([id,name,pattern,validator])=>({id,name,pattern,validator}));
+const key='cloud-dlp.policy.v1';
+let rules=seeds.slice(),pending=null,ready=true;
+function customPattern(s){
+ if(!s||s.length>256||/[^\x20-\x7e]/.test(s))throw Error('Use 1–256 printable ASCII characters.');
+ const atom=/(?:\[(?:\^)?(?:[A-Za-z0-9 _-]|\\[.\-\]])+\]|\\[b.\\+*?(){}\[\]|^-]|[A-Za-z0-9 _:@#\/-])(?:[+*?]|\{\d{1,3}(?:,\d{1,3})?\})?/gy;
+ let at=0;while(at<s.length){atom.lastIndex=at;const m=atom.exec(s);if(!m)throw Error('Unsupported syntax. Example: EMP-[0-9]{6}');at=atom.lastIndex}
+ if(new RegExp(s).test('')||!s.replace(/\\b/g,''))throw Error('A rule must consume at least one character.');
+ // Word boundaries alone must never yield a zero-width match.
+ if(new RegExp(s.replace(/\\b/g,'')).test(''))throw Error('Include a required literal or character class.');
+}
+function checkPolicy(list){
+ if(!Array.isArray(list)||list.length>100)throw Error();
+ const ids=new Set(), names=new Set();
+ for(const r of list){
+ if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>60||typeof r.pattern!=='string'||ids.has(r.id)||names.has(r.name.toLowerCase()))throw Error();
+ const base=seeds.find(x=>x.id===r.id);
+ if(base){if(['name','pattern','validator'].some(k=>r[k]!==base[k]))throw Error()}
+ else{if(!/^custom-[a-f0-9-]{36}$/.test(r.id)||r.validator!=='format')throw Error();customPattern(r.pattern)}
+ ids.add(r.id);names.add(r.name.toLowerCase())}
+}
+function render(){const box=el('rules');box.replaceChildren();if(!rules.length)box.textContent='No checks configured. Add a rule to start a policy.';
+ for(const r of rules){const row=document.createElement('article');row.className='rule';const bar=document.createElement('div');bar.className='rowtop';const name=document.createElement('h3');name.textContent=r.name;const btn=document.createElement('button');btn.textContent='Remove';btn.setAttribute('aria-label','Remove '+r.name);btn.onclick=()=>{pending=r.id;el('question').textContent='Remove '+r.name+'?';el('confirm').showModal()};bar.append(name,btn);const code=document.createElement('code');code.textContent=r.pattern;const tag=document.createElement('small');tag.textContent=({luhn:'Luhn checksum',verhoeff:'Verhoeff checksum',pan_entity:'Entity-code check',format:'Format check'})[r.validator];row.append(bar,code,tag);box.append(row)}}
+function save(next){checkPolicy(next);localStorage.setItem(key,JSON.stringify(next));rules=next;render();el('result').textContent=''}
+try{const saved=localStorage.getItem(key);if(saved!==null){const list=JSON.parse(saved);checkPolicy(list);rules=list}render()}catch{ready=false;el('status').textContent='Stored policy unavailable. Open a fresh browser profile or restore browser storage.';document.querySelectorAll('button').forEach(b=>b.disabled=true)}
+el('editor').onsubmit=e=>{e.preventDefault();try{const name=el('name').value.trim(),pattern=el('pattern').value;if(!name)throw Error('Enter a rule name.');if(rules.length>=100)throw Error('Limit: 100 rules.');if(rules.some(r=>r.name.toLowerCase()===name.toLowerCase()||r.pattern===pattern))throw Error('This name or pattern already exists.');customPattern(pattern);save([...rules,{id:'custom-'+crypto.randomUUID(),name,pattern,validator:'format'}]);el('editor').reset();el('error').textContent='';el('status').textContent=name+' added.'}catch(err){el('error').textContent=err.message||'Could not save rule.'}};
+el('cancel').onclick=()=>el('confirm').close();el('remove').onclick=()=>{try{save(rules.filter(r=>r.id!==pending));el('status').textContent='Rule removed.'}catch{el('status').textContent='Could not save the removal.'}el('confirm').close()};
+el('export').onclick=()=>{const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({schema_version:1,rules},null,2)],{type:'application/json'}));a.href=url;a.download='policy.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+function previewWorker(){
+ const d=['0123456789','1234067895','2340178956','3401289567','4012395678','5987604321','6598710432','7659821043','8765932104','9876543210'];
+ const p=['0123456789','1576283094','5803796142','8916043527','9453126870','4286573901','2793806415','7046913258'];
+ self.onmessage=({data})=>{const lines=[];for(const r of data.rules){let count=0;for(const m of data.sample.matchAll(new RegExp(r.pattern,'g'))){const digits=m[0].replace(/\D/g,'').split('').reverse().map(Number);if(r.validator==='luhn'&&digits.reduce((sum,n,i)=>sum+(i%2?(2*n>9?2*n-9:2*n):n),0)%10)continue;if(r.validator==='verhoeff'&&digits.reduce((c,n,i)=>Number(d[c][p[i%8][n]]),0)!==0)continue;count++}if(count)lines.push(r.name+' · '+count)}self.postMessage(lines)}
+}
+el('test').onclick=()=>{const btn=el('test');if(!el('sample').value.trim()){el('result').textContent='Enter synthetic text first.';return}const url=URL.createObjectURL(new Blob(['('+previewWorker.toString()+')()'],{type:'text/javascript'}));const w=new Worker(url);btn.disabled=true;el('result').textContent='Testing…';function finish(msg){clearTimeout(timer);w.terminate();URL.revokeObjectURL(url);btn.disabled=false;el('result').textContent=msg}const timer=setTimeout(()=>finish('Preview timed out. Simplify the rule or shorten the sample.'),1000);w.onmessage=e=>finish(e.data.join('\n')||'No matches.');w.onerror=()=>finish('Preview unavailable.');w.postMessage({rules,sample:el('sample').value})};
+window.addEventListener('storage',e=>{if(e.key===key||e.key===null)location.reload()});
+</script></html>

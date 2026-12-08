@@ -1,0 +1,12 @@
+services:
+  dashboard:
+    build: .
+    command: ["serve", "--port", "8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["dlp-data:/data"]
+    environment:
+      DLP_BIND: 0.0.0.0
+      DLP_PASSWORD: ${DLP_PASSWORD:?Set the operator password}
+      DLP_PRESIDIO: "1"
+volumes:
+  dlp-data:

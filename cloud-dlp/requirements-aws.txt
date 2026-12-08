@@ -1,0 +1,4 @@
+-r requirements.txt
+boto3>=1.40,<2
+presidio-analyzer>=2.2,<3
+PyJWT[crypto]>=2.10,<3

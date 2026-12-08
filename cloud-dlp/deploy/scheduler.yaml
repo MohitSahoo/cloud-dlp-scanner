@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Schedule the Cloud DLP scan container on an existing ECS cluster.
+Parameters:
+  ClusterArn: {Type: String}
+  TaskDefinitionArn: {Type: String}
+  TaskRoleArn: {Type: String}
+  ExecutionRoleArn: {Type: String}
+  Subnets: {Type: List<AWS::EC2::Subnet::Id>}
+  Groups: {Type: List<AWS::EC2::SecurityGroup::Id>}
+  Interval: {Type: String, Default: 'rate(1 hour)'}
+Resources:
+  Failures:
+    Type: AWS::SQS::Queue
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: scheduler.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SubmitScan
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Ref TaskDefinitionArn
+                Condition: {ArnEquals: {'ecs:cluster': !Ref ClusterArn}}
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: [!Ref TaskRoleArn, !Ref ExecutionRoleArn]
+                Condition: {StringEquals: {'iam:PassedToService': ecs-tasks.amazonaws.com}}
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt Failures.Arn
+  Schedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      State: DISABLED
+      FlexibleTimeWindow: {Mode: 'OFF'}
+      ScheduleExpression: !Ref Interval
+      Target:
+        Arn: !Ref ClusterArn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        DeadLetterConfig: {Arn: !GetAtt Failures.Arn}
+        RetryPolicy: {MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 600}
+        EcsParameters:
+          TaskDefinitionArn: !Ref TaskDefinitionArn
+          LaunchType: FARGATE
+          NetworkConfiguration:
+            AwsvpcConfiguration:
+              Subnets: !Ref Subnets
+              SecurityGroups: !Ref Groups
+              AssignPublicIp: DISABLED

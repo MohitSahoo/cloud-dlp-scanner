@@ -1,0 +1,33 @@
+
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f1;color:#182e29;font:16px/1.5 "DM Sans",system-ui,sans-serif}
+header{background:#173b33;color:white;padding:16px max(5vw,20px);display:flex;justify-content:space-between;align-items:center}
+header b{font-size:21px}
+header span{font:13px monospace;color:#d5efca}
+main{max-width:1200px;margin:auto;padding:40px 24px}
+h1{font:600 clamp(36px,5vw,58px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:8px 0}
+p{color:#51645b}
+h2{font:600 23px Georgia,serif;margin:0 0 16px}
+h3{font-size:16px;margin:0}
+.layout{display:grid;grid-template-columns:1.45fr 1fr;gap:24px;align-items:start}
+.panel{background:white;border:1px solid #cfd8ce;border-radius:12px;padding:22px;margin-bottom:16px}
+.bar,.rowtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rule{border-top:1px solid #dae1d9;padding:17px 0 12px}
+.rule small{color:#416051}
+.rule code{display:block;overflow-wrap:anywhere;color:#40564d;font-size:13px;margin:7px 0}
+.rule button{font-size:13px;padding:4px 9px}
+button{cursor:pointer;background:#eef3eb;border:1px solid #bacab9;color:#203f31;border-radius:6px;padding:8px 14px;font:inherit}
+button.primary{background:#21513f;color:white;border-color:#21513f}
+label{display:block;font-weight:600;font-size:14px;margin:13px 0 5px}
+input,textarea{width:100%;font:inherit;border:1px solid #afbeb1;border-radius:6px;padding:9px;background:#fcfdfb}
+textarea{font:14px/1.5 monospace;resize:vertical}
+form button,#test{margin-top:12px}
+output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:#234d39}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #559779}
+dialog{border:1px solid #b5c8b5;border-radius:10px;max-width:90vw}
+dialog::backdrop{background:#14271f70}
+@media(max-width:760px){.layout{display:block}
+main{padding:24px 14px}
+.panel{padding:16px}
+}
+
